@@ -994,7 +994,7 @@ def apply():
             print("refused: already set up")
             return 1
         if known:
-            state.update(done={}, digest=digest)
+            state.update(fresh=not configured(), done={}, digest=digest)
         else:
             state = {"fresh": not configured(), "done": {}, "digest": digest}
     job = Apply(settings, problems, state)
@@ -1110,7 +1110,8 @@ def with_hook(script):
     person's own script cannot skip it. Every other line stays as it is."""
     if script is None:
         return "#!/bin/bash\n" + HOOK + "\n"
-    lines = [line for line in script.split("\n") if HOOK_MARK not in line]
+    lines = [line for line in script.split("\n")
+             if not (line.startswith("if [ -f /boot/config/answers.json ]") and line.endswith(HOOK_MARK))]
     first = lines[0] if lines and lines[0].startswith("#!") else ""
     if first:
         words = first[2:].split()

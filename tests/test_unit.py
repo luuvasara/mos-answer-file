@@ -229,6 +229,10 @@ class Maker(unittest.TestCase):
         old = "#!/bin/bash\nexec true\n" + a.HOOK + "\n"
         self.assertEqual(a.with_hook(old), "#!/bin/bash\n" + a.HOOK + "\nexec true\n")
 
+    def test_a_line_of_yours_that_names_the_tool_stays(self):
+        mine = "touch /tmp/ready # mos-answer-file setup\n# mos-answer-file\n"
+        self.assertEqual(a.with_hook("#!/bin/bash\n" + mine), "#!/bin/bash\n" + a.HOOK + "\n" + mine)
+
     def test_a_script_the_line_cannot_go_into_is_left_alone(self):
         script = self.stick + "/optional/scripts/post-start.sh"
         for mine, why in (("#!/usr/bin/env python3\nprint(1)\n", "not a shell script"),
@@ -354,6 +358,14 @@ class Restart(unittest.TestCase):
         result = open(self.dir + "/result").read()
         self.assertIn("already set up", result)
         self.assertIn("admin anna", result)
+
+    def test_an_edited_file_with_the_permission_may_make_another_admin(self):
+        self.set_up_after_a_cut("the file before", admin_started="anna")
+        self.put("answers", '{"hostname": "edited", "apply_to_configured_system": true}')
+        seen = []
+        self.patch(a.Apply, "all", lambda job: seen.append(job.state["fresh"]))
+        self.assertEqual(a.apply(), 0)
+        self.assertEqual(seen, [False])
 
     def test_the_same_file_goes_on_after_a_cut(self):
         self.set_up_after_a_cut('{"hostname": "edited"}')
