@@ -1,7 +1,12 @@
 # mos-answer-file
 
-Settings for [MOS](https://github.com/ich777/mos-releases) written to the boot stick before its first start, so MOS
+Settings for [MOS](https://github.com/mos-nas/mos-releases) written to the boot stick before its first start, so MOS
 comes up configured without the setup page. Written for MOS 0.6.4; MOS itself is not changed.
+
+## Get it
+
+This is not a MOS plugin: nothing is installed from the hub. It is one file, `answerfile.py`, that you download from
+the release and run on the computer that prepares the stick. `put` copies it onto the stick by itself.
 
 ## Use
 
@@ -27,6 +32,8 @@ started; then read `config/answers-result.txt` on the stick (or over SSH in `/bo
 ## What happens to the file
 
 * It is applied once. Then it is deleted; `config/answers.applied.json` keeps it without hashes and tokens.
+* Only the answer file's copy of the hashes goes. They stay on the stick where MOS itself keeps them:
+  `config/system/shadow` (root) and `config/api/users.json` (web login). Notification tokens stay in MOS's settings.
 * Deleting is not wiping: on a flash stick old content can be recovered. Treat a stick that held hashes as such.
 * On a MOS that is already set up nothing is changed, unless the file says `"apply_to_configured_system": true`.
 * A power cut: the next start goes on where it stopped.
@@ -36,6 +43,12 @@ started; then read `config/answers-result.txt` on the stick (or over SSH in `/bo
 * A fixed address is tested: when the router does not answer, the previous network setting comes back. MOS's own
   60 second rollback is behind that.
 * No admin in the file: the setup page shows as usual.
+
+## Limits
+
+* The setup page can be opened from the network while the file is being applied, as on a new MOS before setup.
+* SMB access for the admin needs the password typed once on the Users page.
+* A step that fails is named in the result and is not tried again.
 
 ## Fields
 
