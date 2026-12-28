@@ -670,6 +670,9 @@ def reachable(dev, net, seconds=30):
             if rc == 0 and "lladdr" in out and "FAILED" not in out:
                 return True
         time.sleep(2)
+    # for the log: what was there when the test gave up
+    for args in (["ip", "-4", "-o", "addr", "show", "dev", dev], ["ip", "route"], ["ip", "neigh", "show", "dev", dev]):
+        print("network test: %s -> %s" % (" ".join(args), run(args)), flush=True)
     return False
 
 

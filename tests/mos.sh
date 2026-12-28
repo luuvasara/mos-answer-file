@@ -14,6 +14,8 @@ hasnt() { if grep -rqF -- "$2" "${@:3}"; then ko "$1: found"; else ok "$1"; fi; 
 api() { curl -sS --unix-socket /run/mos-api.sock -H 'Content-Type: application/json' "$@"; }
 
 mkdir -p /run/network /var/log /var/mos /tmp/sysnet/eth0/device
+# a container has no screen console: record what MOS asks for instead of loading a keyboard layout
+printf '#!/bin/sh\necho "$*" >>/tmp/loadkeys.log\n' >"$(command -v loadkeys)"
 cp /sys/class/net/eth0/address /tmp/sysnet/eth0/address
 echo 1 >/tmp/sysnet/eth0/type
 echo 1 >/tmp/sysnet/eth0/carrier
@@ -37,9 +39,10 @@ fresh() {
 	cp -a /tmp/pristine/config /tmp/pristine/optional /boot/
 	cp /tmp/passwd /tmp/shadow /etc/
 	ip addr flush dev eth0
-	rm -f /run/network/ifstate
+	rm -f /run/network/ifstate* /tmp/loadkeys.log /var/log/answerfile.log
 	/etc/init.d/networking start >/tmp/networking.log 2>&1
 	cp /tmp/resolv.conf /etc/resolv.conf
+	ip -4 addr show dev eth0 | grep -q 10.213.77.10/24 || { ko "test setup: the port has no address"; cat /tmp/networking.log; exit 1; }
 	start_api
 }
 start_api() {
@@ -79,6 +82,7 @@ hasnt "no step failed" "FAILED" /boot/config/answers-result.txt
 is "host name" "$(jq -r .hostname /boot/config/system.json)" answerbox
 is "time zone" "$(jq -r .timezone /boot/config/system.json)" Europe/Helsinki
 is "keyboard" "$(jq -r .keymap /boot/config/system.json)" fi
+has "MOS loads the keyboard layout" fi /tmp/loadkeys.log
 is "fixed address in MOS's settings" "$(jq -r '.interfaces[0].ipv4[0].address' /boot/config/network.json)" 10.213.77.50/24
 ip -4 addr show dev eth0 >/tmp/addr; has "fixed address on the port" 10.213.77.50/24 /tmp/addr
 is "samba off" "$(jq -r .services.samba.enabled /boot/config/network.json)" false
