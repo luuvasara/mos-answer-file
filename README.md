@@ -39,7 +39,7 @@ started; then read `config/answers-result.txt` on the stick (or over SSH in `/bo
   `config/system/shadow` (root) and `config/api/users.json` (web login). Notification tokens stay in MOS's settings.
 * Deleting is not wiping: on a flash stick old content may be recoverable. Treat a stick that held hashes as such.
 * On a MOS that is already set up nothing is changed, unless the file says `"apply_to_configured_system": true`.
-* A power cut: the next start goes on where it stopped.
+* A power cut: the next start goes on where it stopped. An edited file counts as a new one and starts over.
 * A wrong or unknown field is named in the result and the rest is applied. `put` and `check` refuse such a file
   before it reaches the stick.
 * A clear-text password is refused.
