@@ -46,7 +46,7 @@ started; then read `config/answers-result.txt` on the stick (or over SSH in `/bo
 
 ## Limits
 
-* The setup page can be opened from the network while the file is being applied, as on a new MOS before setup.
+* The setup page may be open to the network while the file is being applied, as on a new MOS before setup.
 * SMB access for the admin needs the password typed once on the Users page.
 * A step that fails is named in the result and is not tried again.
 
