@@ -17,7 +17,7 @@ printf '%s' "$admin2" >adminhash2
 python3 - "$admin" "$root" "$(cat key.pub)" <<'PY'
 import json, sys
 admin, root, key = sys.argv[1:]
-full = {"hostname": "answerbox", "timezone": "Europe/Helsinki", "keymap": "fi",
+full = {"hostname": "answerbox", "timezone": "Europe/Berlin", "keymap": "de",
         "network": {"address": "10.213.77.50/24", "gateway": "10.213.77.1", "dns": ["1.1.1.1"]},
         "root": {"ssh_keys": [key], "password_hash": root},
         "admin": {"username": "anna", "password_hash": admin},

@@ -61,9 +61,9 @@ NOTIFY_KEYS = ("name", "enabled", "user", "token", "url", "method", "headers", "
 
 # name, example, why. "fields" prints this and the README repeats it (a test keeps them equal).
 FIELDS = [
-    ("hostname", '"tower"', "Name of the server on the network. Without it MOS is called MOS."),
-    ("timezone", '"Europe/Helsinki"', "Schedules and log times follow it. Without it: Europe/London."),
-    ("keymap", '"fi"', "Keyboard layout of the screen console, so the root password can be typed there."),
+    ("hostname", '"nas"', "Name of the server on the network. Without it MOS is called MOS."),
+    ("timezone", '"Europe/Berlin"', "Schedules and log times follow it. Without it: Europe/London."),
+    ("keymap", '"de"', "Keyboard layout of the screen console, so the root password can be typed there."),
     ("network.interface", '"auto", "eth1" or "aa:bb:cc:dd:ee:ff"',
      "Which network port the address is for. auto (default) takes the wired port that has a link, "
      "because the names are not known before the first start."),
@@ -108,8 +108,8 @@ FIELDS = [
 EXAMPLE = """{
   // Lines that start with // are comments. Every field may be left out.
   // "answerfile.py fields" says what each one does.
-  "hostname": "tower",
-  "timezone": "Europe/Helsinki",
+  "hostname": "nas",
+  "timezone": "Europe/Berlin",
 
   // the wired port that has a link, address from the router
   "network": { "interface": "auto", "dhcp": true },
@@ -168,24 +168,24 @@ def flag(v, what):
 def v_hostname(v):
     v = text_value(v, "hostname")
     if not re.fullmatch(r"[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?", v):
-        raise Bad("hostname: letters, numbers and - only, at most 63 (example: tower)")
+        raise Bad("hostname: letters, numbers and - only, at most 63 (example: nas)")
     return v
 
 
 def v_timezone(v):
     v = text_value(v, "timezone")
     if not re.fullmatch(r"[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+){0,2}", v):
-        raise Bad("timezone: a zone name like Europe/Helsinki")
+        raise Bad("timezone: a zone name like Europe/Berlin")
     zones = "/usr/share/zoneinfo"
     if os.path.isdir(zones) and not os.path.isfile(os.path.join(zones, v)):
-        raise Bad("timezone: there is no zone %s (example: Europe/Helsinki)" % v)
+        raise Bad("timezone: there is no zone %s (example: Europe/Berlin)" % v)
     return v
 
 
 def v_keymap(v):
     v = text_value(v, "keymap")
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", v):
-        raise Bad("keymap: a layout name like us or fi")
+        raise Bad("keymap: a layout name like us or de")
     return v
 
 

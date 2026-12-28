@@ -56,9 +56,9 @@ All are optional. JSON; lines that start with `//` are comments.
 
 | Field | Example | What and why |
 |---|---|---|
-| `hostname` | `"tower"` | Name of the server on the network. Without it MOS is called MOS. |
-| `timezone` | `"Europe/Helsinki"` | Schedules and log times follow it. Without it: Europe/London. |
-| `keymap` | `"fi"` | Keyboard layout of the screen console, so the root password can be typed there. |
+| `hostname` | `"nas"` | Name of the server on the network. Without it MOS is called MOS. |
+| `timezone` | `"Europe/Berlin"` | Schedules and log times follow it. Without it: Europe/London. |
+| `keymap` | `"de"` | Keyboard layout of the screen console, so the root password can be typed there. |
 | `network.interface` | `"auto", "eth1" or "aa:bb:cc:dd:ee:ff"` | Which network port the address is for. auto (default) takes the wired port that has a link, because the names are not known before the first start. |
 | `network.dhcp` | `true` | true: the router hands out the address (MOS's default). |
 | `network.address` | `"192.168.1.10/24"` | Fixed address with the prefix length, so the server is always found at the same place. Without dhcp. |

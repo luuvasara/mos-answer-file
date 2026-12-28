@@ -28,7 +28,7 @@ class Parse(unittest.TestCase):
 
 class Rules(unittest.TestCase):
     def test_full_file(self):
-        out, errors = check(hostname="tower", timezone="Europe/Helsinki", keymap="fi",
+        out, errors = check(hostname="nas", timezone="Europe/Berlin", keymap="de",
                             network={"address": "192.168.1.10/24", "gateway": "192.168.1.1", "dns": ["192.168.1.1"]},
                             root={"ssh_keys": [KEY], "password_hash": SHA512},
                             admin={"username": "anna", "password_hash": BCRYPT},
@@ -42,8 +42,8 @@ class Rules(unittest.TestCase):
         self.assertEqual(out["services"], {"samba": False})
 
     def test_unknown_field_is_named_and_the_rest_kept(self):
-        out, errors = check(hostname="tower", hostnmae="x", root={"sshkeys": []})
-        self.assertEqual(out["hostname"], "tower")
+        out, errors = check(hostname="nas", hostnmae="x", root={"sshkeys": []})
+        self.assertEqual(out["hostname"], "nas")
         self.assertIn("unknown field hostnmae (ignored)", errors)
         self.assertIn("unknown field root.sshkeys (ignored)", errors)
 
@@ -111,7 +111,7 @@ class Rules(unittest.TestCase):
         for name, _, why in a.FIELDS:
             self.assertIn("`%s`" % name, readme)
         out, errors = a.validate(a.parse(a.EXAMPLE))
-        self.assertEqual(out["hostname"], "tower")
+        self.assertEqual(out["hostname"], "nas")
         self.assertNotIn("admin", out)  # the placeholders must not work
         self.assertTrue(errors)
 
@@ -191,7 +191,7 @@ class Maker(unittest.TestCase):
         self.stick = self.dir + "/stick"
         fake_stick(self.stick)
         self.answers = self.dir + "/answers.json"
-        self.write({"hostname": "tower"})
+        self.write({"hostname": "nas"})
 
     def write(self, data):
         open(self.answers, "w").write(json.dumps(data))
@@ -209,10 +209,10 @@ class Maker(unittest.TestCase):
         self.assertIn("echo mine", text)
         self.assertEqual(text.count(a.HOOK_MARK), 1)
         self.assertTrue(os.path.exists(self.stick + "/optional/answers/answerfile.py"))
-        self.assertEqual(json.load(open(self.stick + "/config/answers.json")), {"hostname": "tower"})
+        self.assertEqual(json.load(open(self.stick + "/config/answers.json")), {"hostname": "nas"})
 
     def test_put_refuses_a_file_with_problems(self):
-        self.write({"hostname": "tower", "admin": {"username": "a", "password": "clear"}})
+        self.write({"hostname": "nas", "admin": {"username": "a", "password": "clear"}})
         rc, err = self.main("put", self.answers, self.stick)
         self.assertEqual(rc, 1)
         self.assertIn("clear-text", err)
@@ -221,7 +221,7 @@ class Maker(unittest.TestCase):
     def test_put_refuses_a_stick_that_is_set_up_or_no_stick(self):
         open(self.stick + "/config/api/users.json", "w").write('[{"id":"1"}]')
         self.assertIn("already set up", self.main("put", self.answers, self.stick)[1])
-        self.write({"hostname": "tower", "apply_to_configured_system": True})
+        self.write({"hostname": "nas", "apply_to_configured_system": True})
         self.assertEqual(self.main("put", self.answers, self.stick)[0], 0)
         self.assertIn("not a MOS boot stick", self.main("put", self.answers, self.dir)[1])
 
@@ -249,7 +249,7 @@ class Maker(unittest.TestCase):
                 self.assertEqual(self.main("put", self.answers, img), (0, ""))
                 self.assertEqual(self.main("put", self.answers, img), (0, ""))
                 stick = a.Mtools(img)
-                self.assertEqual(json.loads(stick.get("config/answers.json")), {"hostname": "tower"})
+                self.assertEqual(json.loads(stick.get("config/answers.json")), {"hostname": "nas"})
                 self.assertEqual(stick.get("optional/scripts/post-start.sh").count(a.HOOK_MARK), 1)
 
 
