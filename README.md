@@ -22,8 +22,8 @@ On a Linux computer with Python 3, after writing the MOS image to a stick (or be
 
 * the folder where the stick is mounted,
 * the unpacked image file (`xz -dk mos_amd64.img.xz`), changed with mtools, nothing mounted,
-* the stick's partition or disk, only with `--device`, so that no device is written by accident:
-  `sudo python3 answerfile.py put answers.json /dev/sdX --device`
+* the stick's partition or disk, only with `--device`, so that no device is written by accident. Writing to a device
+  has not been tried.
 
 It writes three files: `config/answers.json`, `optional/answers/answerfile.py` and one line in
 `optional/scripts/post-start.sh` (a script of your own stays). Start MOS. The settings are applied after MOS has
@@ -34,7 +34,7 @@ started; then read `config/answers-result.txt` on the stick (or over SSH in `/bo
 * It is applied once. Then it is deleted; `config/answers.applied.json` keeps it without hashes and tokens.
 * Only the answer file's copy of the hashes goes. They stay on the stick where MOS itself keeps them:
   `config/system/shadow` (root) and `config/api/users.json` (web login). Notification tokens stay in MOS's settings.
-* Deleting is not wiping: on a flash stick old content can be recovered. Treat a stick that held hashes as such.
+* Deleting is not wiping: on a flash stick old content may be recoverable. Treat a stick that held hashes as such.
 * On a MOS that is already set up nothing is changed, unless the file says `"apply_to_configured_system": true`.
 * A power cut: the next start goes on where it stopped.
 * A wrong or unknown field is named in the result and the rest is applied. `put` and `check` refuse such a file
