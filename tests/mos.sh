@@ -10,7 +10,11 @@ ok() { echo "PASS $*"; }
 ko() { echo "FAIL $*"; fails=$((fails + 1)); }
 is() { if [ "$2" = "$3" ]; then ok "$1"; else ko "$1: got '$2', want '$3'"; fi; }
 has() { if grep -q -- "$2" "$3"; then ok "$1"; else ko "$1: '$2' not in $3"; fi; }
-hasnt() { if grep -rqF -- "$2" "${@:3}"; then ko "$1: found"; else ok "$1"; fi; }
+# 0 found, 1 not found, anything else: the search itself failed, which proves nothing
+hasnt() {
+	grep -rqF -- "$2" "${@:3}"
+	case $? in 0) ko "$1: found" ;; 1) ok "$1" ;; *) ko "$1: could not be searched" ;; esac
+}
 api() { curl -sS --unix-socket /run/mos-api.sock -H 'Content-Type: application/json' "$@"; }
 
 mkdir -p /run/network /var/log /var/mos /tmp/sysnet/eth0/device
@@ -100,6 +104,7 @@ is "setup page closed" "$(token)" null
 /etc/init.d/ssh start >/tmp/ssh.log 2>&1
 sleep 2
 if ssh -i /work/key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/tmp/known -o BatchMode=yes root@127.0.0.1 true; then ok "SSH login with the key"; else ko "SSH login"; cat /tmp/ssh.log; fi
+is "the file is kept without secrets" "$(jq -r .hostname /boot/config/answers.applied.json)" answerbox
 for s in "$(cat /work/adminhash)" "$(cat /work/roothash)" answerfile-secret-topic; do
 	hasnt "no secret left in our files" "$s" /boot/config/answers.applied.json /boot/config/answers-result.txt /var/log/answerfile.log
 done

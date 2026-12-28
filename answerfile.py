@@ -406,33 +406,24 @@ KNOWN = ("version", "hostname", "timezone", "keymap", "network", "root", "admin"
          "hub", "plugins", "services", "list_disks", "apply_to_configured_system")
 
 
-def sanitize(data):
-    """The file as kept after use. What is not known to be harmless goes: unknown fields, anything
-    named like a password or token, anything shaped like a password hash, notification contents."""
-    def clean(value, key=""):
-        if re.search("pass|token|secret|^pw$", key, re.I):
-            return REMOVED
-        if isinstance(value, dict):
-            return {k: clean(v, k) for k, v in value.items()}
-        if isinstance(value, list):
-            return [clean(v) for v in value]
-        if isinstance(value, str) and re.match(r"\$[0-9a-z]{1,4}\$", value):
-            return REMOVED
-        return value
-
-    out = {k: clean(v, k) for k, v in data.items() if k in KNOWN}
-    for key, allowed in (("admin", ("username", "password_hash", "language")),
-                         ("root", ("ssh_keys", "password_hash"))):
-        if isinstance(out.get(key), dict):
-            out[key] = {k: v for k, v in out[key].items() if k in allowed}
-        elif key in out:
-            out[key] = REMOVED
-    if isinstance(out.get("notifications"), list):
-        out["notifications"] = [
-            {k: v for k, v in n.items() if k in ("name", "enabled", "levels")} if isinstance(n, dict) else REMOVED
-            for n in out["notifications"]]
-    elif "notifications" in out:
-        out["notifications"] = REMOVED
+def sanitize(settings):
+    """The file as kept after use, built from what validate() accepted: an unknown or refused field is
+    not in it. Password hashes are removed, and of a notification only name and enabled stay."""
+    out = {k: settings[k] for k in ("hostname", "timezone", "keymap", "network", "list_disks",
+                                    "apply_to_configured_system", "plugins", "services") if k in settings}
+    root = {}
+    if "ssh_keys" in settings:
+        root["ssh_keys"] = settings["ssh_keys"]
+    if "root_hash" in settings:
+        root["password_hash"] = REMOVED
+    if root:
+        out["root"] = root
+    if "admin" in settings:
+        out["admin"] = dict(settings["admin"], password_hash=REMOVED)
+    if "notifications" in settings:
+        out["notifications"] = [{k: n[k] for k in ("name", "enabled") if k in n} for n in settings["notifications"]]
+    if "repositories" in settings:
+        out["hub"] = {"repositories": settings["repositories"]}
     return out
 
 
@@ -679,8 +670,8 @@ def reachable(dev, net, seconds=30):
 # ---------------------------------------------------------------- applying
 
 class Apply:
-    def __init__(self, data, settings, problems, state):
-        self.data, self.s, self.problems, self.state = data, settings, problems, state
+    def __init__(self, settings, problems, state):
+        self.s, self.problems, self.state = settings, problems, state
         self.api = Api()
 
     # --- bookkeeping: what is done survives a power cut
@@ -756,10 +747,6 @@ class Apply:
 
     def network(self):
         net = self.s["network"]
-        if self.state.get("network_changing"):  # a power cut before the test: put the old one back
-            write(NETWORK, read(NETBACKUP))
-            run(["/etc/init.d/networking", "restart"], timeout=200)
-            self.state["network_changing"] = False
         name, listing = choose_port(net["interface"])
         mac = mac_of(name)
         before = read(NETWORK, "{}")
@@ -796,7 +783,12 @@ class Apply:
         self.state["network_changing"] = False
         wanted = "address from the router" if net["dhcp"] else net["address"]
         if not good:
-            why = "no address came" if net["dhcp"] else "the router %s did not answer" % net["gateway"]
+            if net["dhcp"]:
+                why = "no address came"
+            elif net["check"] == "none":
+                why = "the address did not appear on the port"
+            else:
+                why = "the router %s did not answer" % net["gateway"]
             raise Bad("%s with %s: %s, so the previous network setting is back" % (dev, wanted, why))
         return "%s (%s): %s" % (dev, mac, wanted)
 
@@ -918,7 +910,8 @@ class Apply:
             write(API_DIR + "/users.json", json.dumps(all_users, indent=2))
         finally:
             run(["/etc/init.d/api", "start"])
-        self.api.wait(60)
+        if not self.api.wait(60):
+            raise Gone("MOS's API did not come back after the password of %s was set" % name)
         if existing and not ours:
             return "%s existed: password replaced" % name
         return "%s can log in to the web pages (SMB access needs the password typed once: Users page)" % name
@@ -938,8 +931,18 @@ class Apply:
         self.step("admin user", s.get("admin"), self.admin)
 
 
+def restore_network(state):
+    """A power cut before the new address was tested: the old setting goes back, whatever happens next."""
+    old = read(NETBACKUP)
+    if old is not None:
+        write(NETWORK, old)
+        run(["/etc/init.d/networking", "restart"], timeout=200)
+    state["network_changing"] = False
+    write_json(STATE, state)
+
+
 def finish(job, head):
-    write_json(APPLIED, sanitize(job.data))
+    write_json(APPLIED, sanitize(job.s))
     job.report(head)
     remove(ANSWERS)
     remove(NETBACKUP)
@@ -953,6 +956,13 @@ def apply():
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         return 0
+    state = None
+    try:
+        state = json.loads(read(STATE, "") or "null")
+    except ValueError:
+        pass
+    if isinstance(state, dict) and state.get("network_changing"):
+        restore_network(state)
     raw = read(ANSWERS)
     if raw is None:
         remove(STATE)
@@ -965,28 +975,29 @@ def apply():
         print(e)
         return 1
     settings, problems = validate(data)
-    state = None
-    try:
-        state = json.loads(read(STATE, "") or "null")
-    except ValueError:
-        pass
     digest = hashlib.sha256(raw.encode()).hexdigest()
     api = Api()
     if not api.wait(int(os.environ.get("ANSWERFILE_API_WAIT", "300"))):
         write(RESULT, "%s\r\nNothing was applied yet: MOS's API did not start. The next start tries again.\r\n" % stamp)
         print("API did not start")
         return 1
-    if not (isinstance(state, dict) and {"fresh", "done", "digest"} <= set(state)):
+    known = isinstance(state, dict) and {"fresh", "done", "digest"} <= set(state)
+    # the same file goes on after a power cut; a new or edited one needs the permission again
+    if not known or state["digest"] != digest:
         if configured() and not settings.get("apply_to_configured_system"):
+            half = known and state.get("admin_started") and "admin user" not in state["done"]
             write(RESULT, "%s\r\nNothing was applied: this MOS is already set up. If the file is meant for it, "
                   'add "apply_to_configured_system": true and restart. Otherwise delete config/answers.json '
-                  "(it may hold password hashes).\r\n" % stamp)
+                  "(it may hold password hashes).\r\n%s" % (stamp, (
+                      "The run before was stopped while the admin %s was made: that password is not set yet, "
+                      "so add the line.\r\n" % state["admin_started"]) if half else ""))
             print("refused: already set up")
             return 1
-        state = {"fresh": not configured(), "done": {}, "digest": digest}
-    elif state.get("digest") != digest:  # the file was edited between two starts
-        state.update(done={}, digest=digest)
-    job = Apply(data, settings, problems, state)
+        if known:
+            state.update(done={}, digest=digest)
+        else:
+            state = {"fresh": not configured(), "done": {}, "digest": digest}
+    job = Apply(settings, problems, state)
     job.api = api
     api.token = boot_token() or admin_jwt()
     if not api.token and not state.get("admin_started"):
@@ -1020,12 +1031,17 @@ class Folder:
             raise Bad("%s is not a MOS boot stick (no config folder and rootfs file)" % path)
 
     def get(self, name):
-        return read(os.path.join(self.path, name))
+        try:
+            with open(os.path.join(self.path, name), encoding="utf-8", errors="surrogateescape",
+                      newline="") as f:
+                return f.read()
+        except FileNotFoundError:
+            return None
 
     def put(self, name, content):
         full = os.path.join(self.path, name)
         os.makedirs(os.path.dirname(full), exist_ok=True)
-        with open(full, "w", encoding="utf-8", newline="\n") as f:
+        with open(full, "w", encoding="utf-8", errors="surrogateescape", newline="\n") as f:
             f.write(content)
             f.flush()
             os.fsync(f.fileno())
@@ -1072,7 +1088,7 @@ class Mtools:
     def get(self, name):
         if not self.exists(name):
             return None
-        return self.tool("mtype", "::/" + name).stdout.decode("utf-8", "replace")
+        return self.tool("mtype", "::/" + name).stdout.decode("utf-8", "surrogateescape")
 
     def put(self, name, content):
         parts = name.split("/")
@@ -1082,11 +1098,33 @@ class Mtools:
                 self.tool("mmd", "::/" + folder)
         fd, tmp = tempfile.mkstemp()
         try:
-            with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
+            with os.fdopen(fd, "w", encoding="utf-8", errors="surrogateescape", newline="\n") as f:
                 f.write(content)
             self.tool("mcopy", "-o", tmp, "::/" + name)
         finally:
             os.remove(tmp)
+
+
+def with_hook(script):
+    """The stick's post-start.sh with our line as the first command, so that an exit or exec in the
+    person's own script cannot skip it. Every other line stays as it is."""
+    if script is None:
+        return "#!/bin/bash\n" + HOOK + "\n"
+    lines = [line for line in script.split("\n") if HOOK_MARK not in line]
+    first = lines[0] if lines and lines[0].startswith("#!") else ""
+    if first:
+        words = first[2:].split()
+        program = os.path.basename(words[0]) if words else ""
+        if program == "env" and len(words) > 1:
+            program = words[1]
+        if program.rstrip("\r") not in ("sh", "bash", "dash", "ash", "zsh"):
+            raise Bad("optional/scripts/post-start.sh on the stick is not a shell script (%s): the start "
+                      "line cannot be added. Move your script aside and call it from a shell script" % first)
+    if any(line.endswith("\r") for line in lines):
+        raise Bad("optional/scripts/post-start.sh on the stick has Windows line ends, which MOS cannot "
+                  "run: save it with Unix line ends first")
+    at = 1 if first else 0
+    return "\n".join(lines[:at] + [HOOK] + lines[at:]).rstrip("\n") + "\n"
 
 
 def put(answers, target, device=False):
@@ -1103,11 +1141,7 @@ def put(answers, target, device=False):
             raise Bad("%s is a device. Writing to a device is only done when you say so: add --device, "
                       "after checking that it is the MOS stick (lsblk)" % target)
         stick = Mtools(target)
-    hook = stick.get("optional/scripts/post-start.sh")
-    if hook is None:
-        hook = "#!/bin/bash\n"
-    if HOOK_MARK not in hook:  # a script of your own stays; one line is added
-        hook = hook.replace("\r\n", "\n").rstrip("\n") + "\n" + HOOK + "\n"
+    hook = with_hook(stick.get("optional/scripts/post-start.sh"))
     users_there = (stick.get("config/api/users.json") or "").strip() not in ("", "[]")
     if users_there and not settings.get("apply_to_configured_system"):
         raise Bad('this MOS is already set up; add "apply_to_configured_system": true if you mean it')

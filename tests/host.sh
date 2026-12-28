@@ -4,6 +4,9 @@ set -eu
 repo=$(cd "$1" && pwd)
 img=$(realpath "$2")
 work=$repo/.work
+# the image, network and container names and the subnet are fixed: one run at a time on a docker host
+exec 9>>"${ANSWERFILE_TEST_LOCK:-/tmp/mos-answer-file-test.lock}"
+flock -w 7200 9
 mkdir "$work"
 limit="--memory=1500m --memory-swap=1500m"
 helper=answer-file-helper

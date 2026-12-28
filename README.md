@@ -26,12 +26,15 @@ On a Linux computer with Python 3, after writing the MOS image to a stick (or be
   has not been tried.
 
 It writes three files: `config/answers.json`, `optional/answers/answerfile.py` and one line in
-`optional/scripts/post-start.sh` (a script of your own stays). Start MOS. The settings are applied after MOS has
+`optional/scripts/post-start.sh`. In a script of your own the line goes first, so that an `exit` in your script
+cannot skip it, and your lines stay as they are. It has to be a shell script with Unix line ends, else `put` says so
+and writes nothing. Start MOS. The settings are applied after MOS has
 started; then read `config/answers-result.txt` on the stick (or over SSH in `/boot/config/`).
 
 ## What happens to the file
 
-* It is applied once. Then it is deleted; `config/answers.applied.json` keeps it without hashes and tokens.
+* It is applied once. Then it is deleted; `config/answers.applied.json` keeps the accepted settings, without hashes
+  and tokens.
 * Only the answer file's copy of the hashes goes. They stay on the stick where MOS itself keeps them:
   `config/system/shadow` (root) and `config/api/users.json` (web login). Notification tokens stay in MOS's settings.
 * Deleting is not wiping: on a flash stick old content may be recoverable. Treat a stick that held hashes as such.
