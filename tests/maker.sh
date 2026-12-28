@@ -34,7 +34,10 @@ mtype -i stick.img ::/optional/scripts/post-start.sh
 [ "$(mtype -i stick.img ::/optional/scripts/post-start.sh | grep -c mos-answer-file)" = 1 ]
 mtype -i stick.img ::/optional/answers/answerfile.py | cmp - $a
 echo "PASS maker: released image gets the three files, twice without doubling"
-mdir -i stick.img ::/rootfs >/dev/null
+# something that is not a MOS stick is refused and nothing is written
 rc=0
-python3 $a put full.json /dev/null 2>err || rc=$?
-[ $rc = 1 ] && grep -q -- --device err && echo "PASS maker: a device is refused without --device"
+python3 $a put full.json pass 2>err || rc=$?
+cat err
+[ $rc = 1 ]
+grep -q "not a MOS image" err
+echo "PASS maker: a file that is no MOS image is refused"

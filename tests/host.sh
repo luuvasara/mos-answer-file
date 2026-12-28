@@ -21,7 +21,7 @@ trap cleanup EXIT
 docker build -q $limit -t $helper "$repo/tests/helper" >/dev/null
 
 echo "=== unit tests"
-docker run --rm $limit -v "$repo:/repo:ro" -e PYTHONDONTWRITEBYTECODE=1 $helper python3 -m unittest discover -s /repo/tests
+docker run --rm $limit -v "$repo:/repo:ro" -e PYTHONDONTWRITEBYTECODE=1 $helper python3 -W ignore::ResourceWarning -m unittest discover -s /repo/tests
 
 echo "=== the maker on a copy of the released image"
 cp --sparse=always "$img" "$work/stick.img"

@@ -12,6 +12,6 @@ LOCK=${LOCK:-$DIR/.lock}
 if [ "$HOST" = local ]; then
 	exec sh "$here/tests/host.sh" "$here" "$MOS_IMG"
 fi
-tar -C "$here" --exclude=.git --exclude=__pycache__ -cf - . |
+tar -C "$here" --exclude=.git --exclude=.work --exclude=__pycache__ -cf - . |
 	ssh "$HOST" "rm -rf '$DIR/repo' && mkdir -p '$DIR/repo' && tar -C '$DIR/repo' -xf -"
 exec ssh "$HOST" "flock -w 7200 $LOCK timeout 900 sh '$DIR/repo/tests/host.sh' '$DIR/repo' '$MOS_IMG'"

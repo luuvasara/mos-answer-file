@@ -51,8 +51,8 @@ LOCK = "/run/answerfile.lock"
 SYSNET = os.environ.get("ANSWERFILE_SYSNET", "/sys/class/net")
 
 HOOK_MARK = "# mos-answer-file"
-HOOK = ("[ -f /boot/config/answers.json ] && setsid -f python3 /boot/optional/answers/answerfile.py apply "
-        ">>/var/log/answerfile.log 2>&1 </dev/null " + HOOK_MARK)
+HOOK = ("if [ -f /boot/config/answers.json ]; then setsid -f python3 /boot/optional/answers/answerfile.py apply "
+        ">>/var/log/answerfile.log 2>&1 </dev/null; fi " + HOOK_MARK)
 REMOVED = "(removed after use)"
 
 SERVICES = ("ssh", "samba", "samba_discovery", "nfs", "rsync_daemon", "remote_mounting")
