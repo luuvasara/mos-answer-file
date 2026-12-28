@@ -85,8 +85,8 @@ cat /var/log/answerfile.log
 hasnt "no step failed" "FAILED" /boot/config/answers-result.txt
 is "host name" "$(jq -r .hostname /boot/config/system.json)" answerbox
 is "time zone" "$(jq -r .timezone /boot/config/system.json)" Europe/Berlin
-is "keyboard" "$(jq -r .keymap /boot/config/system.json)" fi
-has "MOS loads the keyboard layout" fi /tmp/loadkeys.log
+is "keyboard" "$(jq -r .keymap /boot/config/system.json)" de
+has "MOS loads the keyboard layout" de /tmp/loadkeys.log
 is "fixed address in MOS's settings" "$(jq -r '.interfaces[0].ipv4[0].address' /boot/config/network.json)" 10.213.77.50/24
 ip -4 addr show dev eth0 >/tmp/addr; has "fixed address on the port" 10.213.77.50/24 /tmp/addr
 is "samba off" "$(jq -r .services.samba.enabled /boot/config/network.json)" false
