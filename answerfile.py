@@ -358,9 +358,7 @@ def validate(data):
                 errors.append("unknown field %s.%s (ignored)" % (key, k))
         return v
 
-    top = {"version", "hostname", "timezone", "keymap", "network", "root", "admin", "notifications",
-           "hub", "plugins", "services", "list_disks", "apply_to_configured_system"}
-    for k in sorted(set(data) - top):
+    for k in sorted(set(data) - set(KNOWN)):
         errors.append("unknown field %s (ignored)" % k)
     one(data, "hostname", v_hostname, out)
     one(data, "timezone", v_timezone, out)
@@ -404,23 +402,35 @@ def validate(data):
     return out, errors
 
 
+KNOWN = ("version", "hostname", "timezone", "keymap", "network", "root", "admin", "notifications",
+         "hub", "plugins", "services", "list_disks", "apply_to_configured_system")
+
+
 def sanitize(data):
-    """The file as kept after use: no hashes, no passwords, no notification secrets."""
-    out = copy.deepcopy(data)
-    for key in ("admin", "root"):
+    """The file as kept after use. What is not known to be harmless goes: unknown fields, anything
+    named like a password or token, anything shaped like a password hash, notification contents."""
+    def clean(value, key=""):
+        if re.search("pass|token|secret|^pw$", key, re.I):
+            return REMOVED
+        if isinstance(value, dict):
+            return {k: clean(v, k) for k, v in value.items()}
+        if isinstance(value, list):
+            return [clean(v) for v in value]
+        if isinstance(value, str) and re.match(r"\$[0-9a-z]{1,4}\$", value):
+            return REMOVED
+        return value
+
+    out = {k: clean(v, k) for k, v in data.items() if k in KNOWN}
+    for key, allowed in (("admin", ("username", "password_hash", "language")),
+                         ("root", ("ssh_keys", "password_hash"))):
         if isinstance(out.get(key), dict):
-            for k in out[key]:
-                if "pass" in k or k == "pw":
-                    out[key][k] = REMOVED
+            out[key] = {k: v for k, v in out[key].items() if k in allowed}
         elif key in out:
             out[key] = REMOVED
-    for k in list(out):
-        if "pass" in k:
-            out[k] = REMOVED
     if isinstance(out.get("notifications"), list):
         out["notifications"] = [
-            {k: (v if k in ("name", "enabled", "levels") else REMOVED) for k, v in n.items()}
-            if isinstance(n, dict) else REMOVED for n in out["notifications"]]
+            {k: v for k, v in n.items() if k in ("name", "enabled", "levels")} if isinstance(n, dict) else REMOVED
+            for n in out["notifications"]]
     elif "notifications" in out:
         out["notifications"] = REMOVED
     return out
@@ -472,6 +482,10 @@ def must(args, stdin=None, timeout=120):
 
 # ---------------------------------------------------------------- MOS's API
 
+class Gone(Bad):
+    """The API stopped answering (a shutdown, a crash): nothing is marked as tried, the next start goes on."""
+
+
 class Unix(http.client.HTTPConnection):
     def __init__(self, timeout):
         super().__init__("localhost", timeout=timeout)
@@ -496,7 +510,7 @@ class Api:
                 r = c.getresponse()
                 raw = r.read().decode("utf-8", "replace")
             except OSError as e:
-                raise Bad("MOS's API did not answer %s %s: %s" % (method, path, e))
+                raise Gone("MOS's API did not answer %s %s: %s" % (method, path, e))
             finally:
                 c.close()
             if r.status != 429:  # MOS allows 20 calls a second
@@ -696,6 +710,8 @@ class Apply:
         write_json(STATE, self.state)
         try:
             self.note(name, fn())
+        except Gone:
+            raise
         except (Bad, OSError, subprocess.SubprocessError, KeyError, TypeError, ValueError, AttributeError) as e:
             self.note(name, str(e) or type(e).__name__, ok=False)
 
@@ -799,6 +815,8 @@ class Apply:
                     self.api.call("PATCH", "mos/settings/notifications/providers/" + name,
                                   {k: v for k, v in provider.items() if k != "name"})
                 done.append(name)
+            except Gone:
+                raise
             except Bad as e:
                 failed.append("%s: %s" % (name, e))
         if failed:
@@ -827,6 +845,8 @@ class Apply:
         for want in self.s["plugins"]:
             try:
                 done.append(self.install(want, index.get("results", [])))
+            except Gone:
+                raise
             except Bad as e:
                 failed.append("%s: %s" % (want, e))
         if failed:
@@ -953,7 +973,7 @@ def apply():
         write(RESULT, "%s\r\nNothing was applied yet: MOS's API did not start. The next start tries again.\r\n" % stamp)
         print("API did not start")
         return 1
-    if not isinstance(state, dict):
+    if not (isinstance(state, dict) and {"fresh", "done", "digest"} <= set(state)):
         if configured() and not settings.get("apply_to_configured_system"):
             write(RESULT, "%s\r\nNothing was applied: this MOS is already set up. If the file is meant for it, "
                   'add "apply_to_configured_system": true and restart. Otherwise delete config/answers.json '
@@ -969,7 +989,12 @@ def apply():
     if not api.token and not state.get("admin_started"):
         write(RESULT, "%s\r\nNothing was applied: MOS has no setup token and no admin user to act as.\r\n" % stamp)
         return 1
-    job.all()
+    try:
+        job.all()
+    except Gone as e:
+        job.report("Interrupted: %s. Restart MOS: it goes on where it stopped." % e)
+        print(e)
+        return 1
     failed = [s for s, (ok, _) in state["done"].items() if not ok]
     head = "Applied. The file is not read again (kept without secrets as config/answers.applied.json)."
     if failed or problems:

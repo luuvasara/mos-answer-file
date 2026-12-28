@@ -91,12 +91,14 @@ class Rules(unittest.TestCase):
         self.assertEqual(check(network={})[0]["network"], {"interface": "auto", "check": "gateway", "dhcp": True})
 
     def test_sanitize_leaves_no_secret(self):
-        data = {"admin": {"username": "anna", "password_hash": BCRYPT, "password": "clear1"},
+        data = {"users": [{"password": "clear5"}], "hub": {"apikey_token": "clear6", "repositories": [BCRYPT]},
+                "admin": {"username": "anna", "password_hash": BCRYPT, "password": "clear1", "pasword": "clear7"},
                 "root": {"password_hash": SHA512, "ssh_keys": [KEY]}, "password": "clear2",
                 "notifications": [{"name": "ntfy", "token": "tk_secret", "url": "https://x/hook/secret3",
                                    "headers": {"A": "secret4"}}]}
         text = json.dumps(a.sanitize(data))
-        for secret in (BCRYPT, SHA512, "clear1", "clear2", "tk_secret", "secret3", "secret4"):
+        for secret in (BCRYPT, SHA512, "clear1", "clear2", "tk_secret", "secret3", "secret4",
+                       "clear5", "clear6", "clear7"):
             self.assertNotIn(secret, text)
         self.assertIn(KEY, text)
         self.assertIn("anna", text)
@@ -249,6 +251,19 @@ class Maker(unittest.TestCase):
                 stick = a.Mtools(img)
                 self.assertEqual(json.loads(stick.get("config/answers.json")), {"hostname": "tower"})
                 self.assertEqual(stick.get("optional/scripts/post-start.sh").count(a.HOOK_MARK), 1)
+
+
+class Interrupted(unittest.TestCase):
+    def test_an_api_that_goes_away_marks_nothing_as_tried(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d)
+        with mock.patch.object(a, "STATE", d + "/state"), mock.patch.object(a, "RESULT", d + "/result"):
+            job = a.Apply({}, {}, [], {"fresh": True, "done": {}, "digest": "x"})
+
+            def gone():
+                raise a.Gone("shutting down")
+            self.assertRaises(a.Gone, job.step, "plugins", True, gone)
+            self.assertEqual(job.state["done"], {})
 
 
 class Configured(unittest.TestCase):
